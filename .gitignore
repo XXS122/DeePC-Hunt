@@ -1,4 +1,6 @@
 /deepc_hunt.egg-info
+.venv/
+venv/
 .DS_Store
 .tmp.driveupload/
 .tmp.drivedownload/
