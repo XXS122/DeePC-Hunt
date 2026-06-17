@@ -1,6 +1,10 @@
 /deepc_hunt.egg-info
 .venv/
 venv/
+examples/linear_systems/data/
+examples/linear_systems/results/
+__pycache__/
+*.pyc
 .DS_Store
 .tmp.driveupload/
 .tmp.drivedownload/

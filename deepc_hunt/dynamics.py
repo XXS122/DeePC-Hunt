@@ -254,3 +254,49 @@ class CartpoleDx(nn.Module):
         ax.set_xlim((-length*2, length*2))
         ax.set_ylim((-length*2, length*2))
         return fig, ax
+
+
+class LinearSystem(nn.Module):
+    """
+    Stateful discrete-time linear system simulator with reduced-order output.
+        x_{k+1} = A x_k + B u_k (+ uniform process noise)
+        y_k     = C x_k + D u_k (+ uniform measurement noise)
+    Keeps an internal batched state so it can simulate systems whose output
+    dimension p is smaller than the state dimension n (true SISO / MIMO).
+
+    Measurement noise is Uniform(-obs_noise, obs_noise) to match the MATLAB
+    convention  y + An*2*(rand-0.5).
+    """
+
+    def __init__(self, A, B, C=None, D=None, obs_noise=0.0, process_noise=0.0, device='cpu'):
+        super().__init__()
+        A = torch.as_tensor(A, dtype=torch.float32)
+        B = torch.as_tensor(B, dtype=torch.float32)
+        n, m = A.shape[0], B.shape[1]
+        C = torch.eye(n) if C is None else torch.as_tensor(C, dtype=torch.float32)
+        p = C.shape[0]
+        D = torch.zeros(p, m) if D is None else torch.as_tensor(D, dtype=torch.float32)
+        # buffers move with .to(device) but are not trained
+        self.register_buffer('A', A); self.register_buffer('B', B)
+        self.register_buffer('C', C); self.register_buffer('D', D)
+        self.n, self.m, self.p = n, m, p
+        self.obs_noise = obs_noise
+        self.process_noise = process_noise
+        self.x = None  # internal state (n_batch, n)
+
+    def reset(self, x0):
+        """Set the internal batched state. x0 shape (n_batch, n)."""
+        self.x = x0.to(self.A.dtype).to(self.A.device)
+
+    def forward(self, u):
+        """Advance one step with input u (n_batch, m); return measured output y (n_batch, p)."""
+        if u.ndim == 1:
+            u = u.unsqueeze(0)
+        x_next = self.x @ self.A.T + u @ self.B.T
+        if self.process_noise > 0:
+            x_next = x_next + (torch.rand_like(x_next) * 2 - 1) * self.process_noise
+        self.x = x_next
+        y = x_next @ self.C.T + u @ self.D.T
+        if self.obs_noise > 0:
+            y = y + (torch.rand_like(y) * 2 - 1) * self.obs_noise
+        return y
